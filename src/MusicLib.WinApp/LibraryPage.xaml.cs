@@ -74,7 +74,21 @@ public sealed partial class LibraryPage : Page
         }
         catch (Exception ex)
         {
-            StatusText.Text = $"Error: {ex.Message}";
+            Status = $"Error: {ex.Message}";
+        }
+    }
+
+    private void OnToolsToggled(object sender, RoutedEventArgs e) =>
+        ToolsPanel.Visibility = ToolsToggle.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+
+    // Every status message goes through here: the tools panel is hidden by default, so anything
+    // that needs the user's attention (an error) opens it.
+    private string Status
+    {
+        set
+        {
+            StatusText.Text = value;
+            if (value.Contains("rror")) ToolsToggle.IsChecked = true;   // fires OnToolsToggled
         }
     }
 
@@ -99,7 +113,7 @@ public sealed partial class LibraryPage : Page
         }
         catch (Exception ex)
         {
-            StatusText.Text = $"Error: {ex.Message}";
+            Status = $"Error: {ex.Message}";
         }
     }
 
@@ -123,7 +137,7 @@ public sealed partial class LibraryPage : Page
         var tempDir = Path.Combine(_dataDir, "tmp");
         var paths = files.Select(f => f.Path).ToList();
 
-        StatusText.Text = $"Importing {paths.Count} file(s)...";
+        Status = $"Importing {paths.Count} file(s)...";
         ImportButton.IsEnabled = false;
         try
         {
@@ -141,7 +155,7 @@ public sealed partial class LibraryPage : Page
                 StateSync.Export(db, settings, home);
                 return $"Imported {copied}, already had {duplicates}, failed {failed}. {scan}";
             });
-            StatusText.Text = summary;
+            Status = summary;
             LoadTracks();
         }
         finally
@@ -155,7 +169,7 @@ public sealed partial class LibraryPage : Page
     private async void OnScanClick(object sender, RoutedEventArgs e)
     {
         ScanButton.IsEnabled = false;
-        StatusText.Text = "Scanning...";
+        Status = "Scanning...";
         try
         {
             var home = PrepareHome();
@@ -168,12 +182,12 @@ public sealed partial class LibraryPage : Page
                 StateSync.Export(db, settings, home);
                 return r;
             });
-            StatusText.Text = $"Done: {result}";
+            Status = $"Done: {result}";
             LoadTracks();
         }
         catch (Exception ex)
         {
-            StatusText.Text = $"Error: {ex.Message}";
+            Status = $"Error: {ex.Message}";
         }
         finally
         {

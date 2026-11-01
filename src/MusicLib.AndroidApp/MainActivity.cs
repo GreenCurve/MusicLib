@@ -44,6 +44,9 @@ public class MainActivity : Activity
     private PlayerConnection? _connection;
     private bool _bound;
     private bool _userSeeking;
+    private long _holdProgressUntil;       // SystemClock.ElapsedRealtime() deadline
+    private const int HoldAfterSeekMs = 400;
+    private const int ProgressTickMs = 200;
     private float? _pendingSeek;
     private Handler _handler = null!;
     private Java.Lang.Runnable _tick = null!;
@@ -118,8 +121,15 @@ public class MainActivity : Activity
             if (e.FromUser && Player is { } p) p.Volume = e.Progress;
         };
         _seekBar.StartTrackingTouch += (_, _) => _userSeeking = true;
+        // Show the time under the thumb while dragging.
+        _seekBar.ProgressChanged += (_, e) =>
+        {
+            if (e.FromUser && Player is { Length: > 0 } p)
+                _timeView.Text = FormatTimes((long)(e.Progress / 1000.0 * p.Length), p.Length);
+        };
         _seekBar.StopTrackingTouch += (_, e) =>
         {
+            _holdProgressUntil = SystemClock.ElapsedRealtime() + HoldAfterSeekMs;
             _userSeeking = false;
             OnSeekReleased(e.SeekBar!.Progress / 1000f);
         };
@@ -188,7 +198,7 @@ public class MainActivity : Activity
         _connection = new PlayerConnection(OnServiceChanged);
         _bound = BindService(new Intent(this, typeof(PlaybackService)), _connection, Bind.AutoCreate);
         _handler.RemoveCallbacks(_tick);
-        _handler.PostDelayed(_tick, 500);
+        _handler.PostDelayed(_tick, ProgressTickMs);
     }
 
     protected override void OnStop()
@@ -379,12 +389,15 @@ public class MainActivity : Activity
     private void UpdateProgress()
     {
         var player = Player;
-        if (!_userSeeking && player != null && player.Length > 0 && !string.IsNullOrEmpty(_service?.FilePath))
+        // Not while dragging, and not right after a seek (LibVLC reports the old position for a
+        // moment, which made the thumb snap back).
+        if (!_userSeeking && SystemClock.ElapsedRealtime() >= _holdProgressUntil
+            && player != null && player.Length > 0 && !string.IsNullOrEmpty(_service?.FilePath))
         {
             _seekBar.Progress = (int)(player.Position * 1000);
             _timeView.Text = FormatTimes(player.Time, player.Length);
         }
-        _handler.PostDelayed(_tick, 500);
+        _handler.PostDelayed(_tick, ProgressTickMs);
     }
 
     private static string FormatTimes(long elapsedMs, long totalMs) => $"{FormatMs(elapsedMs)} / {FormatMs(totalMs)}";

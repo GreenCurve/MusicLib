@@ -24,3 +24,11 @@ path the app shows in its text box (default /storage/emulated/0/Music/MusicLib).
 1. Import files on Windows, let Syncthing copy them, tap "Scan library" on the phone.
 2. `fav` a track on Windows and wait for Syncthing. (Favorites and play counts are not shown in the app UI for now; they are still stored and synced.)
 3. Import a file from the phone (button 2); it appears on Windows after Syncthing + `scan`.
+
+
+WIN BUILD:
+dotnet build src\MusicLib.WinApp -c Debug -p:Platform=x64
+dotnet run --project src\MusicLib.WinApp -p:Platform=x64
+
+ANDROIND BUILD:
+dotnet build src\MusicLib.AndroidApp -c Debug -t:Run
