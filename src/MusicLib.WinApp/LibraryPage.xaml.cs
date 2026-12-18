@@ -25,6 +25,7 @@ public sealed partial class LibraryPage : Page
     {
         InitializeComponent();
         TrackList.ItemsSource = _items;
+        ScrollBarDragGuard.Attach(TrackList);
         Player.PlayStarted += RegisterPlay;
 
         // Reuses the SAME local data folder as the console app, so this shares its
