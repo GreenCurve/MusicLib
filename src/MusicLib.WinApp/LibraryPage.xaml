@@ -4,44 +4,176 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:MusicLib.WinApp">
 
-    <Grid Padding="16" RowSpacing="8">
+    <Page.Resources>
+        <ResourceDictionary>
+            <!-- Look of the page lives here: a grey backdrop and three floating elements (search bar,
+                 settings button, player). "Default" is the dark theme and the fallback for any other. -->
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="AppBackgroundBrush" Color="#E3E3E6"/>
+                    <SolidColorBrush x:Key="FloatingSurfaceBrush" Color="#F8F8FA"/>
+                    <SolidColorBrush x:Key="FloatingBorderBrush" Color="#1A000000"/>
+                    <!-- track text states (same teal as the Android app); defined here because this app does not
+                         merge the Fluent control resources, so the stock AccentText* brushes do not exist -->
+                    <SolidColorBrush x:Key="TrackTextHoverBrush" Color="#00897B"/>
+                    <SolidColorBrush x:Key="TrackTextPressedBrush" Color="#4DB6AC"/>
+                    <SolidColorBrush x:Key="TrackTextSelectedBrush" Color="#00796B"/>
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Default">
+                    <SolidColorBrush x:Key="AppBackgroundBrush" Color="#2A2A2D"/>
+                    <SolidColorBrush x:Key="FloatingSurfaceBrush" Color="#3B3B3F"/>
+                    <SolidColorBrush x:Key="FloatingBorderBrush" Color="#1FFFFFFF"/>
+                    <SolidColorBrush x:Key="TrackTextHoverBrush" Color="#80CBC4"/>
+                    <SolidColorBrush x:Key="TrackTextPressedBrush" Color="#B2DFDB"/>
+                    <SolidColorBrush x:Key="TrackTextSelectedBrush" Color="#4DB6AC"/>
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+
+            <!-- Shared drop shadow for the floating elements; its receiver (RootGrid) is set in code-behind
+                 (looked up by key: x:Name on a dictionary entry is not reliably wired to a field). -->
+            <ThemeShadow x:Key="FloatShadow"/>
+
+            <!-- Track rows are plain text: no background, no rounded highlight, no selection pill.
+                 Hover / press / "now playing" are shown by text colour only. -->
+            <Style x:Key="PlainTrackItemStyle" TargetType="ListViewItem">
+                <Setter Property="Padding" Value="12,6"/>
+                <Setter Property="MinHeight" Value="0"/>
+                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                <Setter Property="VerticalContentAlignment" Value="Center"/>
+                <Setter Property="UseSystemFocusVisuals" Value="True"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ListViewItem">
+                            <ContentPresenter x:Name="ContentPresenter"
+                                              Background="Transparent"
+                                              Foreground="{TemplateBinding Foreground}"
+                                              Padding="{TemplateBinding Padding}"
+                                              Content="{TemplateBinding Content}"
+                                              ContentTemplate="{TemplateBinding ContentTemplate}"
+                                              HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}">
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="CommonStates">
+                                        <VisualState x:Name="Normal"/>
+                                        <VisualState x:Name="PointerOver">
+                                            <VisualState.Setters>
+                                                <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource TrackTextHoverBrush}"/>
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Pressed">
+                                            <VisualState.Setters>
+                                                <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource TrackTextPressedBrush}"/>
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Selected">
+                                            <VisualState.Setters>
+                                                <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource TrackTextSelectedBrush}"/>
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="PointerOverSelected">
+                                            <VisualState.Setters>
+                                                <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource TrackTextSelectedBrush}"/>
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="PressedSelected">
+                                            <VisualState.Setters>
+                                                <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource TrackTextSelectedBrush}"/>
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
+                            </ContentPresenter>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+        </ResourceDictionary>
+    </Page.Resources>
+
+    <!-- Grey backdrop. The track list runs full-width on it; the three floating elements sit above/below. -->
+    <Grid x:Name="RootGrid" Background="{ThemeResource AppBackgroundBrush}" RowSpacing="12">
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <!-- top: search bar + settings gear. The gear stays visible in both views; it turns red
-             while the settings view is open and brings you back when pressed again. -->
-        <Grid Grid.Row="0" ColumnSpacing="8">
+        <!-- floating 1 + 2, top: search bar and settings button. The gear stays visible in both views;
+             it turns red while the settings view is open and brings you back when pressed again. -->
+        <Grid Grid.Row="0" Margin="16,16,16,0" ColumnSpacing="12">
+            <!-- Proportional widths: the search bar gets 2 of 5 parts (about 40% of the window, so always more
+                 than a third), an empty spacer gets the other 3, and the gear stays at the right edge.
+                 Change 2*/3* to make the bar longer or shorter. -->
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="2*"/>
+                <ColumnDefinition Width="3*"/>
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
-            <TextBox x:Name="SearchBox" Grid.Column="0" PlaceholderText="Search"
-                     TextChanged="OnSearchTextChanged"/>
-            <ToggleButton x:Name="ToolsToggle" Grid.Column="1" Checked="OnToolsToggled" Unchecked="OnToolsToggled"
-                          ToolTipService.ToolTip="Settings" AutomationProperties.Name="Settings">
-                <ToggleButton.Resources>
-                    <!-- checked = settings open = red -->
-                    <SolidColorBrush x:Key="ToggleButtonBackgroundChecked" Color="#D13438"/>
-                    <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPointerOver" Color="#E5484D"/>
-                    <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPressed" Color="#B52A2E"/>
-                    <SolidColorBrush x:Key="ToggleButtonForegroundChecked" Color="White"/>
-                    <SolidColorBrush x:Key="ToggleButtonForegroundCheckedPointerOver" Color="White"/>
-                    <SolidColorBrush x:Key="ToggleButtonForegroundCheckedPressed" Color="White"/>
-                    <SolidColorBrush x:Key="ToggleButtonBorderBrushChecked" Color="#D13438"/>
-                    <SolidColorBrush x:Key="ToggleButtonBorderBrushCheckedPointerOver" Color="#E5484D"/>
-                    <SolidColorBrush x:Key="ToggleButtonBorderBrushCheckedPressed" Color="#B52A2E"/>
-                </ToggleButton.Resources>
-                <FontIcon Glyph="&#xE713;" FontSize="16"/>
-            </ToggleButton>
+
+            <Border x:Name="SearchCard" Grid.Column="0" Height="44" CornerRadius="10"
+                    Background="{ThemeResource FloatingSurfaceBrush}"
+                    BorderBrush="{ThemeResource FloatingBorderBrush}" BorderThickness="1"
+                    Shadow="{StaticResource FloatShadow}" Translation="0,0,24">
+                <Border.Resources>
+                    <!-- the card is the visible shape, so the TextBox itself is borderless and transparent -->
+                    <SolidColorBrush x:Key="TextControlBackground" Color="Transparent"/>
+                    <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent"/>
+                    <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent"/>
+                    <SolidColorBrush x:Key="TextControlBorderBrush" Color="Transparent"/>
+                    <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="Transparent"/>
+                    <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent"/>
+                    <Thickness x:Key="TextControlBorderThemeThickness">0</Thickness>
+                    <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
+                </Border.Resources>
+                <Grid Padding="16,0,8,0" ColumnSpacing="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <FontIcon Grid.Column="0" Glyph="&#xE721;" FontSize="14" Opacity="0.6" VerticalAlignment="Center"/>
+                    <!-- Symmetric vertical padding (the stock one is 5 top / 6 bottom) and no MinHeight, so both the
+                         "Search" placeholder and typed text sit exactly on the bar's centre line. -->
+                    <TextBox x:Name="SearchBox" Grid.Column="1" PlaceholderText="Search" VerticalAlignment="Center"
+                             MinHeight="0" Padding="0,8,0,8"
+                             TextChanged="OnSearchTextChanged"/>
+                </Grid>
+            </Border>
+
+            <Border x:Name="GearCard" Grid.Column="2" Width="44" Height="44" CornerRadius="10"
+                    Background="{ThemeResource FloatingSurfaceBrush}"
+                    BorderBrush="{ThemeResource FloatingBorderBrush}" BorderThickness="1"
+                    Shadow="{StaticResource FloatShadow}" Translation="0,0,24">
+                <ToggleButton x:Name="ToolsToggle" Checked="OnToolsToggled" Unchecked="OnToolsToggled"
+                              HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                              Padding="0" BorderThickness="0" CornerRadius="9"
+                              ToolTipService.ToolTip="Settings" AutomationProperties.Name="Settings">
+                    <ToggleButton.Resources>
+                        <!-- unchecked: let the card show through, with a faint tint on hover/press -->
+                        <SolidColorBrush x:Key="ToggleButtonBackground" Color="Transparent"/>
+                        <SolidColorBrush x:Key="ToggleButtonBackgroundPointerOver" Color="#14808080"/>
+                        <SolidColorBrush x:Key="ToggleButtonBackgroundPressed" Color="#22808080"/>
+                        <SolidColorBrush x:Key="ToggleButtonBorderBrush" Color="Transparent"/>
+                        <SolidColorBrush x:Key="ToggleButtonBorderBrushPointerOver" Color="Transparent"/>
+                        <SolidColorBrush x:Key="ToggleButtonBorderBrushPressed" Color="Transparent"/>
+                        <!-- checked = settings open = red -->
+                        <SolidColorBrush x:Key="ToggleButtonBackgroundChecked" Color="#D13438"/>
+                        <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPointerOver" Color="#E5484D"/>
+                        <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPressed" Color="#B52A2E"/>
+                        <SolidColorBrush x:Key="ToggleButtonForegroundChecked" Color="White"/>
+                        <SolidColorBrush x:Key="ToggleButtonForegroundCheckedPointerOver" Color="White"/>
+                        <SolidColorBrush x:Key="ToggleButtonForegroundCheckedPressed" Color="White"/>
+                        <SolidColorBrush x:Key="ToggleButtonBorderBrushChecked" Color="#D13438"/>
+                        <SolidColorBrush x:Key="ToggleButtonBorderBrushCheckedPointerOver" Color="#E5484D"/>
+                        <SolidColorBrush x:Key="ToggleButtonBorderBrushCheckedPressed" Color="#B52A2E"/>
+                    </ToggleButton.Resources>
+                    <FontIcon Glyph="&#xE713;" FontSize="16"/>
+                </ToggleButton>
+            </Border>
         </Grid>
 
         <!-- settings view: replaces search + library + playback (they are only collapsed, never
              unloaded, so their state and the music survive) -->
-        <StackPanel x:Name="ToolsPanel" Grid.Row="1" Grid.RowSpan="3" Spacing="8" Visibility="Collapsed">
+        <StackPanel x:Name="ToolsPanel" Grid.Row="1" Grid.RowSpan="2" Margin="16" Spacing="8" Visibility="Collapsed">
             <TextBlock Text="Settings" FontSize="20"/>
             <TextBox x:Name="PathBox" Header="Library home"/>
             <StackPanel Orientation="Horizontal" Spacing="8">
@@ -52,12 +184,14 @@
             <TextBlock x:Name="StatusText" Text="Ready"/>
         </StackPanel>
 
-        <!-- middle: track navigation (alphabetical by track name; click selects and plays) -->
-        <ListView x:Name="TrackList" Grid.Row="2"
-                  SelectionMode="Single" IsItemClickEnabled="True" ItemClick="OnTrackItemClick">
+        <!-- middle: track navigation as plain text on the grey (alphabetical by track name; click selects
+             and plays). Side padding is on the list, not the page, so the scrollbar stays at the window edge. -->
+        <ListView x:Name="TrackList" Grid.Row="1" Margin="0,0,16,0" Padding="16,0,12,0"
+                  SelectionMode="Single" IsItemClickEnabled="True" ItemClick="OnTrackItemClick"
+                  ItemContainerStyle="{StaticResource PlainTrackItemStyle}">
             <ListView.ItemTemplate>
                 <DataTemplate x:DataType="local:TrackItem">
-                    <StackPanel Padding="4">
+                    <StackPanel>
                         <TextBlock Text="{x:Bind Title}"/>
                         <TextBlock Text="{x:Bind Artist}" FontSize="11" Opacity="0.7"/>
                     </StackPanel>
@@ -65,7 +199,12 @@
             </ListView.ItemTemplate>
         </ListView>
 
-        <!-- bottom: playback -->
-        <local:PlayerPanel x:Name="Player" Grid.Row="3"/>
+        <!-- floating 3, bottom: playback -->
+        <Border x:Name="PlayerCard" Grid.Row="2" Margin="16,0,16,16" Padding="14" CornerRadius="16"
+                Background="{ThemeResource FloatingSurfaceBrush}"
+                BorderBrush="{ThemeResource FloatingBorderBrush}" BorderThickness="1"
+                Shadow="{StaticResource FloatShadow}" Translation="0,0,24">
+            <local:PlayerPanel x:Name="Player"/>
+        </Border>
     </Grid>
 </Page>

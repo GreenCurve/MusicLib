@@ -27,6 +27,7 @@ public sealed partial class LibraryPage : Page
     public LibraryPage()
     {
         InitializeComponent();
+        Loaded += OnPageLoaded;   // the shadow receiver can only be attached once the page is in the visual tree
         TrackList.ItemsSource = _items;
         ScrollBarDragGuard.Attach(TrackList);
         Player.PlayStarted += RegisterPlay;
@@ -37,6 +38,25 @@ public sealed partial class LibraryPage : Page
         PathBox.Text = _settings.HomePath
             ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), DefaultHome);
         DeviceLabel.Text = $"Device: {_settings.DeviceName}  ({_settings.DeviceId[..8]})";
+    }
+
+    // The floating elements cast their shadow onto the grey backdrop. Doing this in the constructor throws
+    // ("The parameter is incorrect") because RootGrid is not in the visual tree yet. It is purely cosmetic,
+    // so a failure here must never take the page down: the cards just keep their thin outline.
+    private bool _shadowAttached;
+
+    private void OnPageLoaded(object sender, RoutedEventArgs e)
+    {
+        if (_shadowAttached) return;
+        _shadowAttached = true;
+        try
+        {
+            if (Resources["FloatShadow"] is ThemeShadow shadow) shadow.Receivers.Add(RootGrid);
+        }
+        catch (Exception)
+        {
+            // no shadow, everything else works
+        }
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -90,17 +110,17 @@ public sealed partial class LibraryPage : Page
         if (settingsOpen)
         {
             _savedScrollOffset = LibraryScrollViewer()?.VerticalOffset ?? 0;
-            SearchBox.Visibility = Visibility.Collapsed;
+            SearchCard.Visibility = Visibility.Collapsed;
             TrackList.Visibility = Visibility.Collapsed;
-            Player.Visibility = Visibility.Collapsed;
+            PlayerCard.Visibility = Visibility.Collapsed;
             ToolsPanel.Visibility = Visibility.Visible;
         }
         else
         {
             ToolsPanel.Visibility = Visibility.Collapsed;
-            SearchBox.Visibility = Visibility.Visible;
+            SearchCard.Visibility = Visibility.Visible;
             TrackList.Visibility = Visibility.Visible;
-            Player.Visibility = Visibility.Visible;
+            PlayerCard.Visibility = Visibility.Visible;
             RestoreScroll();
         }
     }

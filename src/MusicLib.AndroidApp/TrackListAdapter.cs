@@ -81,7 +81,10 @@ public sealed class TrackListAdapter : RecyclerView.Adapter
         holder.Sub.Text = row.Artist;
         holder.Sub.Visibility = string.IsNullOrEmpty(row.Artist) ? ViewStates.Gone : ViewStates.Visible;
 
-        holder.ItemView.SetBackgroundColor(
-            row.Track.Hash == _selectedHash ? Color.Argb(48, 0, 150, 136) : Color.Transparent);
+        // Plain text rows: no background at all. The track that is playing is shown by text colour only.
+        var selected = row.Track.Hash == _selectedHash;
+        holder.Title.SetTextColor(selected ? UiColors.Accent : UiColors.TextPrimary);
+        holder.Sub.SetTextColor(selected ? UiColors.Accent : UiColors.TextSecondary);
+        holder.ItemView.SetBackgroundColor(Color.Transparent);
     }
 }

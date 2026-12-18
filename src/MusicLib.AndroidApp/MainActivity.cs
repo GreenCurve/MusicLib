@@ -25,6 +25,7 @@ public class MainActivity : Activity
 
     // header: search bar + settings gear
     private EditText _search = null!;
+    private LinearLayout _searchCard = null!;       // the floating pill around the search box
     private Button _gear = null!;
     private global::Android.Content.Res.ColorStateList? _gearDefaultTextColors;
     private bool _settingsOpen;
@@ -96,7 +97,7 @@ public class MainActivity : Activity
             _search.ClearFocus();
             (GetSystemService(Context.InputMethodService) as InputMethodManager)?.HideSoftInputFromWindow(_search.WindowToken, 0);
 
-            _search.Visibility = ViewStates.Gone;
+            _searchCard.Visibility = ViewStates.Gone;
             _mainPanel.Visibility = ViewStates.Gone;
             _settingsPanel.Visibility = ViewStates.Visible;
 
@@ -106,7 +107,7 @@ public class MainActivity : Activity
         else
         {
             _settingsPanel.Visibility = ViewStates.Gone;
-            _search.Visibility = ViewStates.Visible;
+            _searchCard.Visibility = ViewStates.Visible;
             _mainPanel.Visibility = ViewStates.Visible;
             if (_listState != null) _layoutManager.OnRestoreInstanceState(_listState);
 
@@ -135,24 +136,48 @@ public class MainActivity : Activity
             CheckSelfPermission(global::Android.Manifest.Permission.PostNotifications) != global::Android.Content.PM.Permission.Granted)
             RequestPermissions(new[] { global::Android.Manifest.Permission.PostNotifications }, 2001);
 
+        // Grey backdrop; the search bar, settings button and player float on it as three separate elements.
         var root = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        root.SetPadding(24, 100, 24, 24);
+        root.SetBackgroundColor(UiColors.Background);
+        root.SetPadding(Dp(16), 100, Dp(16), Dp(16));
+        root.SetClipChildren(false);        // let the floating elements' shadows draw into the padding
+        root.SetClipToPadding(false);
+        Window?.SetBackgroundDrawable(new global::Android.Graphics.Drawables.ColorDrawable(UiColors.Background));
 
-        // ---- top: search bar + settings gear (always visible) ----
+        // ---- top: floating search bar + floating settings gear (always visible) ----
         _search = new EditText(this) { Hint = "Search", ImeOptions = ImeAction.Search };
         _search.SetSingleLine(true);
+        _search.Background = null;                  // the pill around it is the visible shape
+        _search.SetTextColor(UiColors.TextPrimary);
+        _search.SetHintTextColor(UiColors.TextSecondary);
+        _search.SetPadding(Dp(20), 0, Dp(20), 0);
+
+        _searchCard = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        _searchCard.Background = FloatingBackground(10);
+        _searchCard.Elevation = Dp(6);
+        _searchCard.SetGravity(GravityFlags.CenterVertical);
+        _searchCard.AddView(_search, new LinearLayout.LayoutParams(0, Dp(44), 1f));
+
         _gear = new Button(this) { Text = "\u2699\uFE0E", TextSize = 18, ContentDescription = "Settings" };
+        _gear.Background = FloatingBackground(10);   // the red "settings open" tint (below) is applied on top of this
+        _gear.StateListAnimator = null;             // the stock button animator would reset the elevation
+        _gear.Elevation = Dp(6);
+        _gear.SetPadding(0, 0, 0, 0);
+        _gear.SetTextColor(UiColors.TextPrimary);
         _gearDefaultTextColors = _gear.TextColors;
 
         var header = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        header.SetGravity(GravityFlags.CenterVertical);
-        header.AddView(_search, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
-        header.AddView(_gear, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent));
-        root.AddView(header);
+        header.SetGravity(GravityFlags.CenterVertical | GravityFlags.End);   // gear stays on the right while the search bar is hidden
+        header.SetClipChildren(false);
+        header.AddView(_searchCard, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
+        header.AddView(_gear, new LinearLayout.LayoutParams(Dp(44), Dp(44)) { LeftMargin = Dp(12) });
+        root.AddView(header, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) { BottomMargin = Dp(12) });
 
         // ---- settings view (technical), hidden until the gear is pressed ----
         _pathBox = new EditText(this) { Text = _settings.HomePath ?? DefaultHome };
+        _pathBox.SetTextColor(UiColors.TextPrimary);
         _deviceLabel = new TextView(this) { TextSize = 11 };
+        _deviceLabel.SetTextColor(UiColors.TextSecondary);
 
         var buttons = new LinearLayout(this) { Orientation = Orientation.Horizontal };
         var grant = new Button(this) { Text = "Grant access" };
@@ -162,9 +187,14 @@ public class MainActivity : Activity
             buttons.AddView(b, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
 
         _status = new TextView(this) { Text = "Ready" };
+        _status.SetTextColor(UiColors.TextPrimary);
+
+        var settingsTitle = new TextView(this) { Text = "Settings", TextSize = 20 };
+        settingsTitle.SetTextColor(UiColors.TextPrimary);
 
         _settingsPanel = new LinearLayout(this) { Orientation = Orientation.Vertical, Visibility = ViewStates.Gone };
-        _settingsPanel.AddView(new TextView(this) { Text = "Settings", TextSize = 20 });
+        _settingsPanel.SetPadding(Dp(4), Dp(8), Dp(4), 0);
+        _settingsPanel.AddView(settingsTitle);
         _settingsPanel.AddView(_pathBox);
         _settingsPanel.AddView(_deviceLabel);
         _settingsPanel.AddView(buttons);
@@ -173,8 +203,9 @@ public class MainActivity : Activity
 
         // ---- main view: library + playback ----
         _mainPanel = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        _mainPanel.SetClipChildren(false);
 
-        // track navigation (takes all remaining height)
+        // track navigation: plain text on the grey (takes all remaining height)
         _list = new RecyclerView(this);
         _layoutManager = new LinearLayoutManager(this);
         _list.SetLayoutManager(_layoutManager);
@@ -182,11 +213,14 @@ public class MainActivity : Activity
         _list.SetAdapter(_adapter);
         _mainPanel.AddView(_list, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1f));
 
-        // playback
-        var divider = new View(this);
-        divider.SetBackgroundColor(global::Android.Graphics.Color.Argb(60, 128, 128, 128));
-        _mainPanel.AddView(divider, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Dp(1)));
-        _mainPanel.AddView(BuildPlayerBlock());
+        // floating 3, bottom: playback
+        var playerCard = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        playerCard.Background = FloatingBackground(16);
+        playerCard.Elevation = Dp(6);
+        playerCard.SetPadding(Dp(14), Dp(14), Dp(14), Dp(14));
+        playerCard.AddView(BuildPlayerBlock());
+        _mainPanel.AddView(playerCard, new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) { TopMargin = Dp(12) });
 
         root.AddView(_mainPanel, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1f));
 
@@ -224,16 +258,30 @@ public class MainActivity : Activity
         _tick = new Java.Lang.Runnable(UpdateProgress);
     }
 
+    // Rounded, filled shape: the surface of the floating elements (and the cover placeholder).
+    private global::Android.Graphics.Drawables.GradientDrawable RoundedBackground(
+        global::Android.Graphics.Color fill, int radiusDp, bool outline)
+    {
+        var shape = new global::Android.Graphics.Drawables.GradientDrawable();
+        shape.SetColor(fill);
+        shape.SetCornerRadius(Dp(radiusDp));
+        if (outline) shape.SetStroke(Dp(1), UiColors.CardStroke);
+        return shape;
+    }
+
+    private global::Android.Graphics.Drawables.GradientDrawable FloatingBackground(int radiusDp)
+        => RoundedBackground(UiColors.Card, radiusDp, outline: true);
+
     // Layout follows the playback schema: cover on the left; on the right, name/artist with the
     // volume control above, and play button + seekbar + time below.
     private View BuildPlayerBlock()
     {
         var block = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        block.SetPadding(0, Dp(8), 0, 0);
 
         // Cover: no cover art is read from the files yet, so this is a placeholder.
         var cover = new TextView(this) { Text = "\u266A", TextSize = 32, Gravity = GravityFlags.Center };
-        cover.SetBackgroundColor(global::Android.Graphics.Color.Argb(40, 128, 128, 128));
+        cover.Background = RoundedBackground(global::Android.Graphics.Color.Argb(40, 128, 128, 128), 10, outline: false);
+        cover.SetTextColor(UiColors.TextSecondary);
         block.AddView(cover, new LinearLayout.LayoutParams(Dp(88), Dp(88)));
 
         var right = new LinearLayout(this) { Orientation = Orientation.Vertical };
@@ -246,6 +294,8 @@ public class MainActivity : Activity
         var names = new LinearLayout(this) { Orientation = Orientation.Vertical };
         _artistView = new TextView(this) { TextSize = 12 };
         _titleView = new TextView(this) { TextSize = 16 };
+        _artistView.SetTextColor(UiColors.TextSecondary);
+        _titleView.SetTextColor(UiColors.TextPrimary);
         foreach (var t in new[] { _artistView, _titleView })
         {
             t.SetSingleLine(true);
@@ -266,6 +316,7 @@ public class MainActivity : Activity
         _playPause = new Button(this) { Text = PlayGlyph };
         _seekBar = new SeekBar(this) { Max = 1000 };
         _timeView = new TextView(this) { Text = FormatTimes(0, 0), TextSize = 12 };
+        _timeView.SetTextColor(UiColors.TextSecondary);
         bottom.AddView(_playPause, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent));
         bottom.AddView(_seekBar, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
         bottom.AddView(_timeView);

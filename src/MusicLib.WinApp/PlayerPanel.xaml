@@ -5,14 +5,14 @@
 
     <!-- Layout follows the playback schema: cover on the left; on the right, name/artist with
          the volume control above, and play button + seekbar + time below. -->
-    <Grid ColumnSpacing="12" Padding="0,8,0,0">
+    <Grid ColumnSpacing="12">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="Auto"/>
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
 
         <!-- No cover art is read from the files yet, so this is a placeholder. -->
-        <Border Grid.Column="0" Width="88" Height="88" VerticalAlignment="Top"
+        <Border Grid.Column="0" Width="88" Height="88" VerticalAlignment="Top" CornerRadius="10"
                 Background="#28808080">
             <TextBlock Text="&#x266A;" FontSize="32" Opacity="0.6"
                        HorizontalAlignment="Center" VerticalAlignment="Center"/>
