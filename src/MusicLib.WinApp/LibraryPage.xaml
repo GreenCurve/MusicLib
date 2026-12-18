@@ -12,19 +12,37 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <!-- top: header with the toggle for the technical options (hidden by default) -->
-        <Grid Grid.Row="0">
+        <!-- top: search bar + settings gear. The gear stays visible in both views; it turns red
+             while the settings view is open and brings you back when pressed again. -->
+        <Grid Grid.Row="0" ColumnSpacing="8">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
+            <TextBox x:Name="SearchBox" Grid.Column="0" PlaceholderText="Search"
+                     TextChanged="OnSearchTextChanged"/>
             <ToggleButton x:Name="ToolsToggle" Grid.Column="1" Checked="OnToolsToggled" Unchecked="OnToolsToggled"
-                          ToolTipService.ToolTip="Library tools" AutomationProperties.Name="Library tools">
+                          ToolTipService.ToolTip="Settings" AutomationProperties.Name="Settings">
+                <ToggleButton.Resources>
+                    <!-- checked = settings open = red -->
+                    <SolidColorBrush x:Key="ToggleButtonBackgroundChecked" Color="#D13438"/>
+                    <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPointerOver" Color="#E5484D"/>
+                    <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPressed" Color="#B52A2E"/>
+                    <SolidColorBrush x:Key="ToggleButtonForegroundChecked" Color="White"/>
+                    <SolidColorBrush x:Key="ToggleButtonForegroundCheckedPointerOver" Color="White"/>
+                    <SolidColorBrush x:Key="ToggleButtonForegroundCheckedPressed" Color="White"/>
+                    <SolidColorBrush x:Key="ToggleButtonBorderBrushChecked" Color="#D13438"/>
+                    <SolidColorBrush x:Key="ToggleButtonBorderBrushCheckedPointerOver" Color="#E5484D"/>
+                    <SolidColorBrush x:Key="ToggleButtonBorderBrushCheckedPressed" Color="#B52A2E"/>
+                </ToggleButton.Resources>
                 <FontIcon Glyph="&#xE713;" FontSize="16"/>
             </ToggleButton>
         </Grid>
 
-        <StackPanel x:Name="ToolsPanel" Grid.Row="1" Spacing="8" Visibility="Collapsed">
+        <!-- settings view: replaces search + library + playback (they are only collapsed, never
+             unloaded, so their state and the music survive) -->
+        <StackPanel x:Name="ToolsPanel" Grid.Row="1" Grid.RowSpan="3" Spacing="8" Visibility="Collapsed">
+            <TextBlock Text="Settings" FontSize="20"/>
             <TextBox x:Name="PathBox" Header="Library home"/>
             <StackPanel Orientation="Horizontal" Spacing="8">
                 <Button x:Name="ImportButton" Content="Import..." Click="OnImportClick"/>

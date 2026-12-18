@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Input;
 using Windows.Storage.Pickers;
 using WinRT.Interop;
@@ -17,6 +18,8 @@ public sealed partial class LibraryPage : Page
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MusicLib");
     private DeviceSettings _settings = null!;
     private readonly ObservableCollection<TrackItem> _items = new();
+    private List<TrackItem> _allItems = new();       // full library, alphabetical; _items is the filtered view
+    private double _savedScrollOffset;
     private string? _selectedHash;
 
     private string DbPath => Path.Combine(_dataDir, "library.db3");
@@ -68,10 +71,8 @@ public sealed partial class LibraryPage : Page
                 .Select(t => new TrackItem { Track = t, State = effective.GetValueOrDefault(t.Hash) })
                 .OrderBy(i => i.Title, StringComparer.CurrentCultureIgnoreCase)   // alphabetical by track name
                 .ToList();
-            _items.Clear();
-            foreach (var item in items) _items.Add(item);
-            // The list was rebuilt, so re-apply the highlight on the track that is playing.
-            TrackList.SelectedItem = _items.FirstOrDefault(i => i.Track.Hash == _selectedHash);
+            _allItems = items;
+            ApplyFilter();
         }
         catch (Exception ex)
         {
@@ -79,8 +80,73 @@ public sealed partial class LibraryPage : Page
         }
     }
 
-    private void OnToolsToggled(object sender, RoutedEventArgs e) =>
-        ToolsPanel.Visibility = ToolsToggle.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+    // The gear swaps between two views of this same page: the main view (search, library, playback)
+    // and the settings view. Nothing is navigated away from or unloaded -- the main view is only
+    // collapsed -- so the search text, list selection and the running player all stay exactly as
+    // they were, and music keeps playing while settings are open.
+    private void OnToolsToggled(object sender, RoutedEventArgs e)
+    {
+        var settingsOpen = ToolsToggle.IsChecked == true;
+        if (settingsOpen)
+        {
+            _savedScrollOffset = LibraryScrollViewer()?.VerticalOffset ?? 0;
+            SearchBox.Visibility = Visibility.Collapsed;
+            TrackList.Visibility = Visibility.Collapsed;
+            Player.Visibility = Visibility.Collapsed;
+            ToolsPanel.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            ToolsPanel.Visibility = Visibility.Collapsed;
+            SearchBox.Visibility = Visibility.Visible;
+            TrackList.Visibility = Visibility.Visible;
+            Player.Visibility = Visibility.Visible;
+            RestoreScroll();
+        }
+    }
+
+    // A collapsed ListView can come back at offset 0 on some systems, so the scroll position is
+    // saved on the way out and re-applied once the list has been laid out again.
+    private void RestoreScroll()
+    {
+        void Apply(object? s, object a)
+        {
+            TrackList.LayoutUpdated -= Apply;
+            LibraryScrollViewer()?.ChangeView(null, _savedScrollOffset, null, disableAnimation: true);
+        }
+        TrackList.LayoutUpdated += Apply;
+    }
+
+    private ScrollViewer? LibraryScrollViewer() => FindDescendant<ScrollViewer>(TrackList);
+
+    private static T? FindDescendant<T>(DependencyObject root) where T : DependencyObject
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T match) return match;
+            if (FindDescendant<T>(child) is { } nested) return nested;
+        }
+        return null;
+    }
+
+    // ---- search ----
+
+    private void OnSearchTextChanged(object sender, TextChangedEventArgs e) => ApplyFilter();
+
+    private void ApplyFilter()
+    {
+        var q = SearchBox.Text?.Trim() ?? "";
+        var cmp = StringComparison.CurrentCultureIgnoreCase;
+        var shown = q.Length == 0
+            ? _allItems
+            : _allItems.Where(i => i.Title.Contains(q, cmp) || i.Artist.Contains(q, cmp)).ToList();
+
+        _items.Clear();
+        foreach (var item in shown) _items.Add(item);
+        // The list was rebuilt, so re-apply the highlight on the track that is playing.
+        TrackList.SelectedItem = _items.FirstOrDefault(i => i.Track.Hash == _selectedHash);
+    }
 
     // Every status message goes through here: the tools panel is hidden by default, so anything
     // that needs the user's attention (an error) opens it.
