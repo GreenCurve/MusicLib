@@ -43,6 +43,7 @@ public sealed class TrackListAdapter : RecyclerView.Adapter
 
     public sealed class RowHolder : RecyclerView.ViewHolder
     {
+        public required CoverView Cover { get; init; }
         public required TextView Title { get; init; }
         public required TextView Sub { get; init; }
         public RowHolder(View root) : base(root) { }
@@ -51,17 +52,27 @@ public sealed class TrackListAdapter : RecyclerView.Adapter
     public override RecyclerView.ViewHolder OnCreateViewHolder(ViewGroup parent, int viewType)
     {
         var context = parent.Context!;
-        var row = new LinearLayout(context) { Orientation = Orientation.Vertical };
-        row.SetPadding(24, 20, 24, 20);
+        var density = context.Resources!.DisplayMetrics!.Density;
+        int Dp(int value) => (int)(value * density);
+
+        // [cover] [title / artist]
+        var row = new LinearLayout(context) { Orientation = Orientation.Horizontal };
+        row.SetGravity(GravityFlags.CenterVertical);
+        row.SetPadding(24, 12, 24, 12);
         row.LayoutParameters = new RecyclerView.LayoutParams(
             ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
 
+        var cover = new CoverView(context, 20, Dp(6));
+        row.AddView(cover, new LinearLayout.LayoutParams(Dp(48), Dp(48)) { RightMargin = Dp(12) });
+
+        var texts = new LinearLayout(context) { Orientation = Orientation.Vertical };
         var title = new TextView(context) { TextSize = 16 };
         var sub = new TextView(context) { TextSize = 12 };
-        row.AddView(title);
-        row.AddView(sub);
+        texts.AddView(title);
+        texts.AddView(sub);
+        row.AddView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
 
-        var holder = new RowHolder(row) { Title = title, Sub = sub };
+        var holder = new RowHolder(row) { Cover = cover, Title = title, Sub = sub };
 
         row.Click += (_, _) =>
         {
@@ -77,6 +88,7 @@ public sealed class TrackListAdapter : RecyclerView.Adapter
         var row = _rows[position];
         var holder = (RowHolder)viewHolder;
 
+        holder.Cover.Bind(row.Track);
         holder.Title.Text = row.Title;
         holder.Sub.Text = row.Artist;
         holder.Sub.Visibility = string.IsNullOrEmpty(row.Artist) ? ViewStates.Gone : ViewStates.Visible;

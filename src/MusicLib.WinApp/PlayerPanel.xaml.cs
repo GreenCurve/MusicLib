@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using LibVLCSharp.Shared;
 using MusicLib.Core;
 
@@ -75,7 +76,22 @@ public sealed partial class PlayerPanel : UserControl
         SetSeekValue(0);
         TimeText.Text = FormatTimes(0, 0);
 
+        SetCover(null);               // placeholder until (and unless) this track's cover is ready
+        _ = ShowCoverAsync(item);
+
         PlayFromCurrentFile();
+    }
+
+    private async Task ShowCoverAsync(TrackItem item)
+    {
+        await item.EnsureCoverAsync();
+        if (_track == item.Track) SetCover(item.Cover);   // the selection may have changed meanwhile
+    }
+
+    private void SetCover(ImageSource? cover)
+    {
+        CoverBrush.ImageSource = cover;
+        CoverPlaceholder.Visibility = cover is null ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void EnsurePlayer()

@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Input;
 using Windows.Storage.Pickers;
 using WinRT.Interop;
@@ -101,28 +102,90 @@ public sealed partial class LibraryPage : Page
     }
 
     // The gear swaps between two views of this same page: the main view (search, library, playback)
-    // and the settings view. Nothing is navigated away from or unloaded -- the main view is only
-    // collapsed -- so the search text, list selection and the running player all stay exactly as
-    // they were, and music keeps playing while settings are open.
+    // and the settings view, which slides in over it from the right and slides back out to the
+    // right. Nothing is navigated away from or unloaded -- the main view is only collapsed once the
+    // settings view fully covers it -- so the search text, list selection and the running player
+    // all stay as they were, and music keeps playing while settings are open.
     private void OnToolsToggled(object sender, RoutedEventArgs e)
     {
         var settingsOpen = ToolsToggle.IsChecked == true;
-        if (settingsOpen)
+        if (settingsOpen) _savedScrollOffset = LibraryScrollViewer()?.VerticalOffset ?? 0;
+        AnimateSettings(settingsOpen);
+    }
+
+    private const int SlideMs = 220;
+    private Storyboard? _slide;
+
+    private void SetMainVisible(bool visible)
+    {
+        var v = visible ? Visibility.Visible : Visibility.Collapsed;
+        SearchCard.Visibility = v;
+        TrackList.Visibility = v;
+        PlayerCard.Visibility = v;
+    }
+
+    private void AnimateSettings(bool open)
+    {
+        // Pressing the gear again mid-slide reverses from wherever the panel currently is.
+        var current = SettingsSlide.X;
+        _slide?.Stop();
+        _slide = null;
+
+        var width = ActualWidth;
+        var animate = IsLoaded && width > 0;
+
+        if (open)
         {
-            _savedScrollOffset = LibraryScrollViewer()?.VerticalOffset ?? 0;
-            SearchCard.Visibility = Visibility.Collapsed;
-            TrackList.Visibility = Visibility.Collapsed;
-            PlayerCard.Visibility = Visibility.Collapsed;
-            ToolsPanel.Visibility = Visibility.Visible;
+            if (ToolsPanel.Visibility != Visibility.Visible)
+            {
+                current = width;                      // start fully off-screen to the right
+                ToolsPanel.Visibility = Visibility.Visible;
+            }
+            SetMainVisible(true);                     // stays visible underneath while sliding
         }
-        else
+        else if (TrackList.Visibility != Visibility.Visible)
         {
-            ToolsPanel.Visibility = Visibility.Collapsed;
-            SearchCard.Visibility = Visibility.Visible;
-            TrackList.Visibility = Visibility.Visible;
-            PlayerCard.Visibility = Visibility.Visible;
+            SetMainVisible(true);
             RestoreScroll();
         }
+
+        var target = open ? 0 : width;
+
+        void Finish()
+        {
+            SettingsSlide.X = target;
+            if (open) SetMainVisible(false);          // fully covered now
+            else ToolsPanel.Visibility = Visibility.Collapsed;
+        }
+
+        if (!animate)
+        {
+            Finish();
+            return;
+        }
+
+        SettingsSlide.X = current;
+        var animation = new DoubleAnimation
+        {
+            From = current,
+            To = target,
+            Duration = TimeSpan.FromMilliseconds(SlideMs),
+            EasingFunction = new CubicEase { EasingMode = open ? EasingMode.EaseOut : EasingMode.EaseIn },
+        };
+        Storyboard.SetTarget(animation, SettingsSlide);
+        Storyboard.SetTargetProperty(animation, "X");
+
+        var storyboard = new Storyboard();
+        storyboard.Children.Add(animation);
+        storyboard.Completed += (_, _) =>
+        {
+            if (_slide != storyboard) return;   // superseded by a newer toggle
+            storyboard.Stop();
+            _slide = null;
+            Finish();
+        };
+        _slide = storyboard;
+        storyboard.Begin();
     }
 
     // A collapsed ListView can come back at offset 0 on some systems, so the scroll position is
@@ -151,6 +214,13 @@ public sealed partial class LibraryPage : Page
     }
 
     // ---- search ----
+
+    // Covers are loaded lazily, only for rows that are actually realized; they are cached on disk.
+    private void OnContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
+    {
+        if (args.InRecycleQueue) return;
+        if (args.Item is TrackItem item) _ = item.EnsureCoverAsync();
+    }
 
     private void OnSearchTextChanged(object sender, TextChangedEventArgs e) => ApplyFilter();
 

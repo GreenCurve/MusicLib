@@ -21,18 +21,21 @@ public class MainActivity : Activity
     private const string DefaultHome = "/storage/emulated/0/Music/MusicLib";
 
     /// <summary>The track currently chosen in the list (what the playback block controls).</summary>
-    private sealed record Selection(string FilePath, string Hash, string Title, string Artist);
+    private sealed record Selection(string FilePath, string Hash, string Title, string Artist, Track? Track);
 
     // header: search bar + settings gear
     private EditText _search = null!;
     private LinearLayout _searchCard = null!;       // the floating pill around the search box
+    private FrameLayout _root = null!;
     private Button _gear = null!;
     private global::Android.Content.Res.ColorStateList? _gearDefaultTextColors;
     private bool _settingsOpen;
 
-    // The two views the gear swaps between. They are only hidden (never removed), so the search
-    // text, list position, selection and playback block keep their state while settings are open.
-    private LinearLayout _mainPanel = null!;        // library + playback
+    // The two views the gear swaps between: the settings view slides in over the main view from
+    // the right. They are only hidden (never removed), so the search text, list position,
+    // selection and playback block keep their state while settings are open.
+    private const int SlideMs = 220;
+    private LinearLayout _mainPanel = null!;        // search + library + playback
     private LinearLayout _settingsPanel = null!;    // technical options
     private static readonly global::Android.Graphics.Color GearRed = global::Android.Graphics.Color.Argb(255, 209, 52, 56);
 
@@ -50,6 +53,7 @@ public class MainActivity : Activity
     private global::Android.OS.IParcelable? _listState;
 
     // playback block
+    private CoverView _cover = null!;
     private TextView _artistView = null!;
     private TextView _titleView = null!;
     private SeekBar _volumeBar = null!;
@@ -83,13 +87,18 @@ public class MainActivity : Activity
         }
     }
 
-    // The gear swaps between the main view (search, library, playback) and the settings view.
-    // Nothing is rebuilt: the main view is only hidden, and playback lives in PlaybackService,
-    // so the music keeps playing and everything is exactly as it was when you come back.
+    // The gear swaps between the main view (search, library, playback) and the settings view,
+    // which slides in over it from the right and slides back out to the right. Nothing is rebuilt:
+    // the main view is only hidden (once the settings view fully covers it), and playback lives in
+    // PlaybackService, so the music keeps playing and everything is exactly as it was when you
+    // come back.
     private void SetSettingsOpen(bool open)
     {
         if (_settingsOpen == open) return;
         _settingsOpen = open;
+
+        var width = _root.Width > 0 ? _root.Width : Resources!.DisplayMetrics!.WidthPixels;
+        var animate = _root.IsLaidOut;
 
         if (open)
         {
@@ -97,19 +106,45 @@ public class MainActivity : Activity
             _search.ClearFocus();
             (GetSystemService(Context.InputMethodService) as InputMethodManager)?.HideSoftInputFromWindow(_search.WindowToken, 0);
 
-            _searchCard.Visibility = ViewStates.Gone;
-            _mainPanel.Visibility = ViewStates.Gone;
-            _settingsPanel.Visibility = ViewStates.Visible;
+            if (_settingsPanel.Visibility != ViewStates.Visible)
+            {
+                _settingsPanel.TranslationX = width;   // start fully off-screen to the right
+                _settingsPanel.Visibility = ViewStates.Visible;
+            }
+
+            if (animate)
+            {
+                _settingsPanel.Animate()!.TranslationX(0).SetDuration(SlideMs)!
+                    .SetInterpolator(new global::Android.Views.Animations.DecelerateInterpolator())!
+                    .WithEndAction(new Java.Lang.Runnable(() => { if (_settingsOpen) _mainPanel.Visibility = ViewStates.Gone; }));
+            }
+            else
+            {
+                _settingsPanel.TranslationX = 0;
+                _mainPanel.Visibility = ViewStates.Gone;
+            }
 
             _gear.BackgroundTintList = global::Android.Content.Res.ColorStateList.ValueOf(GearRed);
             _gear.SetTextColor(global::Android.Graphics.Color.White);
         }
         else
         {
-            _settingsPanel.Visibility = ViewStates.Gone;
-            _searchCard.Visibility = ViewStates.Visible;
-            _mainPanel.Visibility = ViewStates.Visible;
-            if (_listState != null) _layoutManager.OnRestoreInstanceState(_listState);
+            if (_mainPanel.Visibility != ViewStates.Visible)
+            {
+                _mainPanel.Visibility = ViewStates.Visible;
+                if (_listState != null) _layoutManager.OnRestoreInstanceState(_listState);
+            }
+
+            if (animate)
+            {
+                _settingsPanel.Animate()!.TranslationX(width).SetDuration(SlideMs)!
+                    .SetInterpolator(new global::Android.Views.Animations.AccelerateInterpolator())!
+                    .WithEndAction(new Java.Lang.Runnable(() => { if (!_settingsOpen) _settingsPanel.Visibility = ViewStates.Gone; }));
+            }
+            else
+            {
+                _settingsPanel.Visibility = ViewStates.Gone;
+            }
 
             _gear.BackgroundTintList = null;
             if (_gearDefaultTextColors != null) _gear.SetTextColor(_gearDefaultTextColors);
@@ -136,15 +171,32 @@ public class MainActivity : Activity
             CheckSelfPermission(global::Android.Manifest.Permission.PostNotifications) != global::Android.Content.PM.Permission.Granted)
             RequestPermissions(new[] { global::Android.Manifest.Permission.PostNotifications }, 2001);
 
-        // Grey backdrop; the search bar, settings button and player float on it as three separate elements.
-        var root = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        root.SetBackgroundColor(UiColors.Background);
-        root.SetPadding(Dp(16), 100, Dp(16), Dp(16));
-        root.SetClipChildren(false);        // let the floating elements' shadows draw into the padding
-        root.SetClipToPadding(false);
-        Window?.SetBackgroundDrawable(new global::Android.Graphics.Drawables.ColorDrawable(UiColors.Background));
+        CoverCache.Init(DataDir);
 
-        // ---- top: floating search bar + floating settings gear (always visible) ----
+        // Layers in one frame, on the grey backdrop: the main view (search bar, library, player), the
+        // settings view above it (slides in from the right) and the gear above both. Each view carries
+        // its own padding so the settings view covers the whole screen while it slides.
+        _root = new FrameLayout(this);
+        _root.SetBackgroundColor(UiColors.Background);
+        Window?.SetBackgroundDrawable(new global::Android.Graphics.Drawables.ColorDrawable(UiColors.Background));
+        var topPad = 100;
+        var gearSize = Dp(44);
+
+        // ---- floating settings gear (always visible, above both views) ----
+        _gear = new Button(this) { Text = "\u2699\uFE0E", TextSize = 18, ContentDescription = "Settings" };
+        _gear.Background = FloatingBackground(10);   // the red "settings open" tint (below) is applied on top of this
+        _gear.StateListAnimator = null;             // the stock button animator would reset the elevation
+        _gear.Elevation = Dp(6);
+        _gear.SetPadding(0, 0, 0, 0);
+        _gear.SetTextColor(UiColors.TextPrimary);
+        _gearDefaultTextColors = _gear.TextColors;
+
+        // ---- main view: floating search bar + library + floating player ----
+        _mainPanel = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        _mainPanel.SetPadding(Dp(16), topPad, Dp(16), Dp(16));
+        _mainPanel.SetClipChildren(false);        // let the floating elements' shadows draw into the padding
+        _mainPanel.SetClipToPadding(false);
+
         _search = new EditText(this) { Hint = "Search", ImeOptions = ImeAction.Search };
         _search.SetSingleLine(true);
         _search.Background = null;                  // the pill around it is the visible shape
@@ -158,52 +210,12 @@ public class MainActivity : Activity
         _searchCard.SetGravity(GravityFlags.CenterVertical);
         _searchCard.AddView(_search, new LinearLayout.LayoutParams(0, Dp(44), 1f));
 
-        _gear = new Button(this) { Text = "\u2699\uFE0E", TextSize = 18, ContentDescription = "Settings" };
-        _gear.Background = FloatingBackground(10);   // the red "settings open" tint (below) is applied on top of this
-        _gear.StateListAnimator = null;             // the stock button animator would reset the elevation
-        _gear.Elevation = Dp(6);
-        _gear.SetPadding(0, 0, 0, 0);
-        _gear.SetTextColor(UiColors.TextPrimary);
-        _gearDefaultTextColors = _gear.TextColors;
-
-        var header = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        header.SetGravity(GravityFlags.CenterVertical | GravityFlags.End);   // gear stays on the right while the search bar is hidden
-        header.SetClipChildren(false);
-        header.AddView(_searchCard, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
-        header.AddView(_gear, new LinearLayout.LayoutParams(Dp(44), Dp(44)) { LeftMargin = Dp(12) });
-        root.AddView(header, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) { BottomMargin = Dp(12) });
-
-        // ---- settings view (technical), hidden until the gear is pressed ----
-        _pathBox = new EditText(this) { Text = _settings.HomePath ?? DefaultHome };
-        _pathBox.SetTextColor(UiColors.TextPrimary);
-        _deviceLabel = new TextView(this) { TextSize = 11 };
-        _deviceLabel.SetTextColor(UiColors.TextSecondary);
-
-        var buttons = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        var grant = new Button(this) { Text = "Grant access" };
-        var import = new Button(this) { Text = "Import..." };
-        var scan = new Button(this) { Text = "Scan" };
-        foreach (var b in new[] { grant, import, scan })
-            buttons.AddView(b, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
-
-        _status = new TextView(this) { Text = "Ready" };
-        _status.SetTextColor(UiColors.TextPrimary);
-
-        var settingsTitle = new TextView(this) { Text = "Settings", TextSize = 20 };
-        settingsTitle.SetTextColor(UiColors.TextPrimary);
-
-        _settingsPanel = new LinearLayout(this) { Orientation = Orientation.Vertical, Visibility = ViewStates.Gone };
-        _settingsPanel.SetPadding(Dp(4), Dp(8), Dp(4), 0);
-        _settingsPanel.AddView(settingsTitle);
-        _settingsPanel.AddView(_pathBox);
-        _settingsPanel.AddView(_deviceLabel);
-        _settingsPanel.AddView(buttons);
-        _settingsPanel.AddView(_status);
-        root.AddView(_settingsPanel, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
-
-        // ---- main view: library + playback ----
-        _mainPanel = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        _mainPanel.SetClipChildren(false);
+        // the right-hand slot under the gear stays empty: the gear floats above it
+        _mainPanel.AddView(_searchCard, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+        {
+            RightMargin = gearSize + Dp(12),
+            BottomMargin = Dp(12),
+        });
 
         // track navigation: plain text on the grey (takes all remaining height)
         _list = new RecyclerView(this);
@@ -222,9 +234,50 @@ public class MainActivity : Activity
         _mainPanel.AddView(playerCard, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) { TopMargin = Dp(12) });
 
-        root.AddView(_mainPanel, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1f));
+        _root.AddView(_mainPanel, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
 
-        SetContentView(root);
+        // ---- settings view (technical), hidden until the gear is pressed ----
+        _pathBox = new EditText(this) { Text = _settings.HomePath ?? DefaultHome };
+        _pathBox.SetTextColor(UiColors.TextPrimary);
+        _deviceLabel = new TextView(this) { TextSize = 11 };
+        _deviceLabel.SetTextColor(UiColors.TextSecondary);
+
+        var buttons = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        var grant = new Button(this) { Text = "Grant access" };
+        var import = new Button(this) { Text = "Import..." };
+        var scan = new Button(this) { Text = "Scan" };
+        foreach (var b in new[] { grant, import, scan })
+            buttons.AddView(b, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
+
+        _status = new TextView(this) { Text = "Ready" };
+        _status.SetTextColor(UiColors.TextPrimary);
+
+        var settingsTitle = new TextView(this) { Text = "Settings", TextSize = 20, Gravity = GravityFlags.CenterVertical };
+        settingsTitle.SetTextColor(UiColors.TextPrimary);
+
+        _settingsPanel = new LinearLayout(this) { Orientation = Orientation.Vertical, Visibility = ViewStates.Gone };
+        _settingsPanel.SetPadding(Dp(16), topPad, Dp(16), Dp(16));
+        _settingsPanel.SetBackgroundColor(UiColors.Background);   // opaque: covers the main view while sliding
+        _settingsPanel.Clickable = true;                          // swallow touches so nothing underneath reacts
+        // same height as the gear, so the title lines up with it
+        _settingsPanel.AddView(settingsTitle, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, gearSize)
+        {
+            RightMargin = gearSize + Dp(12),
+        });
+        _settingsPanel.AddView(_pathBox);
+        _settingsPanel.AddView(_deviceLabel);
+        _settingsPanel.AddView(buttons);
+        _settingsPanel.AddView(_status);
+        _root.AddView(_settingsPanel, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
+
+        // gear last = on top of both views
+        _root.AddView(_gear, new FrameLayout.LayoutParams(gearSize, gearSize, GravityFlags.Top | GravityFlags.End)
+        {
+            TopMargin = topPad,
+            RightMargin = Dp(16),
+        });
+
+        SetContentView(_root);
 
         _gear.Click += (_, _) => SetSettingsOpen(!_settingsOpen);
         _search.TextChanged += (_, _) => ApplyFilter();
@@ -278,11 +331,9 @@ public class MainActivity : Activity
     {
         var block = new LinearLayout(this) { Orientation = Orientation.Horizontal };
 
-        // Cover: no cover art is read from the files yet, so this is a placeholder.
-        var cover = new TextView(this) { Text = "\u266A", TextSize = 32, Gravity = GravityFlags.Center };
-        cover.Background = RoundedBackground(global::Android.Graphics.Color.Argb(40, 128, 128, 128), 10, outline: false);
-        cover.SetTextColor(UiColors.TextSecondary);
-        block.AddView(cover, new LinearLayout.LayoutParams(Dp(88), Dp(88)));
+        // Cover of the selected track: a frame of the video for video tracks, the placeholder icon otherwise.
+        _cover = new CoverView(this, 32, Dp(10));
+        block.AddView(_cover, new LinearLayout.LayoutParams(Dp(88), Dp(88)));
 
         var right = new LinearLayout(this) { Orientation = Orientation.Vertical };
         right.SetPadding(Dp(12), 0, 0, 0);
@@ -413,10 +464,27 @@ public class MainActivity : Activity
             : _allRows.Where(r => r.Title.Contains(q, cmp) || r.Artist.Contains(q, cmp)).ToList());
     }
 
+    // The playback service only knows the file and tags, so look the track up for its cover.
+    private Track? FindTrack(string hash)
+    {
+        if (string.IsNullOrEmpty(hash)) return null;
+        var known = _allRows.FirstOrDefault(r => r.Track.Hash == hash)?.Track;
+        if (known != null) return known;
+        try
+        {
+            using var db = new LibraryDatabase(DbPath);
+            return db.FindByHash(hash);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
     // Tapping a row selects it and starts playing it.
     private void SelectTrack(TrackRow row)
     {
-        _selected = new Selection(row.Track.FilePath, row.Track.Hash, row.Title, row.Artist);
+        _selected = new Selection(row.Track.FilePath, row.Track.Hash, row.Title, row.Artist, row.Track);
         _pendingSeek = null;
         _seekBar.Progress = 0;
         _timeView.Text = FormatTimes(0, 0);
@@ -442,6 +510,7 @@ public class MainActivity : Activity
     {
         _titleView.Text = _selected?.Title ?? "Nothing selected";
         _artistView.Text = _selected?.Artist ?? "";
+        _cover.Bind(_selected?.Track);
     }
 
     private void TogglePlayPause()
@@ -484,7 +553,7 @@ public class MainActivity : Activity
         // coming back from the background), show it as the selection.
         if (!string.IsNullOrEmpty(service.FilePath) && (_selected == null || _selected.FilePath != service.FilePath))
         {
-            _selected = new Selection(service.FilePath, service.Hash, service.Title, service.Artist);
+            _selected = new Selection(service.FilePath, service.Hash, service.Title, service.Artist, FindTrack(service.Hash));
             _adapter.SelectedHash = _selected.Hash;
             UpdatePlayerLabels();
         }

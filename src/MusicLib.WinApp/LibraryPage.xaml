@@ -107,7 +107,8 @@
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="2*"/>
                 <ColumnDefinition Width="3*"/>
-                <ColumnDefinition Width="Auto"/>
+                <!-- empty slot under the gear, which floats above everything (see GearCard below) -->
+                <ColumnDefinition Width="44"/>
             </Grid.ColumnDefinitions>
 
             <Border x:Name="SearchCard" Grid.Column="0" Height="44" CornerRadius="10"
@@ -138,63 +139,39 @@
                              TextChanged="OnSearchTextChanged"/>
                 </Grid>
             </Border>
-
-            <Border x:Name="GearCard" Grid.Column="2" Width="44" Height="44" CornerRadius="10"
-                    Background="{ThemeResource FloatingSurfaceBrush}"
-                    BorderBrush="{ThemeResource FloatingBorderBrush}" BorderThickness="1"
-                    Shadow="{StaticResource FloatShadow}" Translation="0,0,24">
-                <ToggleButton x:Name="ToolsToggle" Checked="OnToolsToggled" Unchecked="OnToolsToggled"
-                              HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
-                              Padding="0" BorderThickness="0" CornerRadius="9"
-                              ToolTipService.ToolTip="Settings" AutomationProperties.Name="Settings">
-                    <ToggleButton.Resources>
-                        <!-- unchecked: let the card show through, with a faint tint on hover/press -->
-                        <SolidColorBrush x:Key="ToggleButtonBackground" Color="Transparent"/>
-                        <SolidColorBrush x:Key="ToggleButtonBackgroundPointerOver" Color="#14808080"/>
-                        <SolidColorBrush x:Key="ToggleButtonBackgroundPressed" Color="#22808080"/>
-                        <SolidColorBrush x:Key="ToggleButtonBorderBrush" Color="Transparent"/>
-                        <SolidColorBrush x:Key="ToggleButtonBorderBrushPointerOver" Color="Transparent"/>
-                        <SolidColorBrush x:Key="ToggleButtonBorderBrushPressed" Color="Transparent"/>
-                        <!-- checked = settings open = red -->
-                        <SolidColorBrush x:Key="ToggleButtonBackgroundChecked" Color="#D13438"/>
-                        <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPointerOver" Color="#E5484D"/>
-                        <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPressed" Color="#B52A2E"/>
-                        <SolidColorBrush x:Key="ToggleButtonForegroundChecked" Color="White"/>
-                        <SolidColorBrush x:Key="ToggleButtonForegroundCheckedPointerOver" Color="White"/>
-                        <SolidColorBrush x:Key="ToggleButtonForegroundCheckedPressed" Color="White"/>
-                        <SolidColorBrush x:Key="ToggleButtonBorderBrushChecked" Color="#D13438"/>
-                        <SolidColorBrush x:Key="ToggleButtonBorderBrushCheckedPointerOver" Color="#E5484D"/>
-                        <SolidColorBrush x:Key="ToggleButtonBorderBrushCheckedPressed" Color="#B52A2E"/>
-                    </ToggleButton.Resources>
-                    <FontIcon Glyph="&#xE713;" FontSize="16"/>
-                </ToggleButton>
-            </Border>
         </Grid>
-
-        <!-- settings view: replaces search + library + playback (they are only collapsed, never
-             unloaded, so their state and the music survive) -->
-        <StackPanel x:Name="ToolsPanel" Grid.Row="1" Grid.RowSpan="2" Margin="16" Spacing="8" Visibility="Collapsed">
-            <TextBlock Text="Settings" FontSize="20"/>
-            <TextBox x:Name="PathBox" Header="Library home"/>
-            <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button x:Name="ImportButton" Content="Import..." Click="OnImportClick"/>
-                <Button x:Name="ScanButton" Content="Scan" Click="OnScanClick"/>
-                <TextBlock x:Name="DeviceLabel" VerticalAlignment="Center" FontSize="11" Opacity="0.7"/>
-            </StackPanel>
-            <TextBlock x:Name="StatusText" Text="Ready"/>
-        </StackPanel>
 
         <!-- middle: track navigation as plain text on the grey (alphabetical by track name; click selects
              and plays). Side padding is on the list, not the page, so the scrollbar stays at the window edge. -->
         <ListView x:Name="TrackList" Grid.Row="1" Margin="0,0,16,0" Padding="16,0,12,0"
                   SelectionMode="Single" IsItemClickEnabled="True" ItemClick="OnTrackItemClick"
+                  ContainerContentChanging="OnContainerContentChanging"
                   ItemContainerStyle="{StaticResource PlainTrackItemStyle}">
             <ListView.ItemTemplate>
                 <DataTemplate x:DataType="local:TrackItem">
-                    <StackPanel>
-                        <TextBlock Text="{x:Bind Title}"/>
-                        <TextBlock Text="{x:Bind Artist}" FontSize="11" Opacity="0.7"/>
-                    </StackPanel>
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <!-- cover: a frame of the video, center-cropped to a square; placeholder icon otherwise -->
+                        <Grid Width="44" Height="44">
+                            <Border CornerRadius="6" Background="#28808080">
+                                <TextBlock Text="&#x266A;" FontSize="20" Opacity="0.6"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                                           Visibility="{x:Bind PlaceholderVisibility, Mode=OneWay}"/>
+                            </Border>
+                            <Border CornerRadius="6">
+                                <Border.Background>
+                                    <ImageBrush ImageSource="{x:Bind Cover, Mode=OneWay}" Stretch="UniformToFill"/>
+                                </Border.Background>
+                            </Border>
+                        </Grid>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock Text="{x:Bind Title}" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Text="{x:Bind Artist}" FontSize="11" Opacity="0.7" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                    </Grid>
                 </DataTemplate>
             </ListView.ItemTemplate>
         </ListView>
@@ -205,6 +182,59 @@
                 BorderBrush="{ThemeResource FloatingBorderBrush}" BorderThickness="1"
                 Shadow="{StaticResource FloatShadow}" Translation="0,0,24">
             <local:PlayerPanel x:Name="Player"/>
+        </Border>
+
+        <!-- settings view: slides in over everything from the right (see AnimateSettings) and covers the
+             search bar, library and player; they are only collapsed once it fully covers them, never
+             unloaded, so their state and the music survive. Opaque so nothing shows through while sliding. -->
+        <StackPanel x:Name="ToolsPanel" Grid.Row="0" Grid.RowSpan="3" Padding="16" Spacing="8" Visibility="Collapsed"
+                    Background="{ThemeResource AppBackgroundBrush}">
+            <StackPanel.RenderTransform>
+                <TranslateTransform x:Name="SettingsSlide"/>
+            </StackPanel.RenderTransform>
+            <!-- same height as the gear, so the title lines up with it -->
+            <Grid Height="44" Margin="0,0,56,0">
+                <TextBlock Text="Settings" FontSize="20" VerticalAlignment="Center"/>
+            </Grid>
+            <TextBox x:Name="PathBox" Header="Library home"/>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button x:Name="ImportButton" Content="Import..." Click="OnImportClick"/>
+                <Button x:Name="ScanButton" Content="Scan" Click="OnScanClick"/>
+                <TextBlock x:Name="DeviceLabel" VerticalAlignment="Center" FontSize="11" Opacity="0.7"/>
+            </StackPanel>
+            <TextBlock x:Name="StatusText" Text="Ready"/>
+        </StackPanel>
+
+        <Border x:Name="GearCard" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,16,16,0"
+                            Grid.RowSpan="3" Width="44" Height="44" CornerRadius="10"
+                Background="{ThemeResource FloatingSurfaceBrush}"
+                BorderBrush="{ThemeResource FloatingBorderBrush}" BorderThickness="1"
+                Shadow="{StaticResource FloatShadow}" Translation="0,0,24">
+            <ToggleButton x:Name="ToolsToggle" Checked="OnToolsToggled" Unchecked="OnToolsToggled"
+                          HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                          Padding="0" BorderThickness="0" CornerRadius="9"
+                          ToolTipService.ToolTip="Settings" AutomationProperties.Name="Settings">
+                <ToggleButton.Resources>
+                    <!-- unchecked: let the card show through, with a faint tint on hover/press -->
+                    <SolidColorBrush x:Key="ToggleButtonBackground" Color="Transparent"/>
+                    <SolidColorBrush x:Key="ToggleButtonBackgroundPointerOver" Color="#14808080"/>
+                    <SolidColorBrush x:Key="ToggleButtonBackgroundPressed" Color="#22808080"/>
+                    <SolidColorBrush x:Key="ToggleButtonBorderBrush" Color="Transparent"/>
+                    <SolidColorBrush x:Key="ToggleButtonBorderBrushPointerOver" Color="Transparent"/>
+                    <SolidColorBrush x:Key="ToggleButtonBorderBrushPressed" Color="Transparent"/>
+                    <!-- checked = settings open = red -->
+                    <SolidColorBrush x:Key="ToggleButtonBackgroundChecked" Color="#D13438"/>
+                    <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPointerOver" Color="#E5484D"/>
+                    <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPressed" Color="#B52A2E"/>
+                    <SolidColorBrush x:Key="ToggleButtonForegroundChecked" Color="White"/>
+                    <SolidColorBrush x:Key="ToggleButtonForegroundCheckedPointerOver" Color="White"/>
+                    <SolidColorBrush x:Key="ToggleButtonForegroundCheckedPressed" Color="White"/>
+                    <SolidColorBrush x:Key="ToggleButtonBorderBrushChecked" Color="#D13438"/>
+                    <SolidColorBrush x:Key="ToggleButtonBorderBrushCheckedPointerOver" Color="#E5484D"/>
+                    <SolidColorBrush x:Key="ToggleButtonBorderBrushCheckedPressed" Color="#B52A2E"/>
+                </ToggleButton.Resources>
+                <FontIcon Glyph="&#xE713;" FontSize="16"/>
+            </ToggleButton>
         </Border>
     </Grid>
 </Page>

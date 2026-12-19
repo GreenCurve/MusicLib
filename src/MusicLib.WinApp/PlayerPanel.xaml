@@ -11,12 +11,19 @@
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
 
-        <!-- No cover art is read from the files yet, so this is a placeholder. -->
-        <Border Grid.Column="0" Width="88" Height="88" VerticalAlignment="Top" CornerRadius="10"
-                Background="#28808080">
-            <TextBlock Text="&#x266A;" FontSize="32" Opacity="0.6"
-                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
-        </Border>
+        <!-- Cover of the selected track: a frame of the video (center-cropped to a square) for video
+             tracks, the placeholder icon for audio tracks and while nothing is selected. -->
+        <Grid Grid.Column="0" Width="88" Height="88" VerticalAlignment="Top">
+            <Border CornerRadius="10" Background="#28808080">
+                <TextBlock x:Name="CoverPlaceholder" Text="&#x266A;" FontSize="32" Opacity="0.6"
+                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <Border CornerRadius="10">
+                <Border.Background>
+                    <ImageBrush x:Name="CoverBrush" Stretch="UniformToFill"/>
+                </Border.Background>
+            </Border>
+        </Grid>
 
         <Grid Grid.Column="1" RowSpacing="8">
             <Grid.RowDefinitions>
