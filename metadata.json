@@ -1,0 +1,4 @@
+{
+  "name": "MusicLib",
+  "description": "Local-first music library manager and player with SHA-256 deduplication, conflict-free device state sync, video cover extraction, and cross-platform distribution docs."
+}

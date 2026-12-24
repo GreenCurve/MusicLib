@@ -1,0 +1,206 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version label (used when triggered manually)'
+        required: false
+        default: '0.1.0-dev'
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    name: Windows x64 (Installer + Portable)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 9
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Determine version
+        id: ver
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            $v = $env:GITHUB_REF_NAME -replace '^v', ''
+          } else {
+            $v = "${{ inputs.version }}"
+          }
+          if (-not $v) { $v = '0.1.0-dev' }
+          echo "version=$v" >> $env:GITHUB_OUTPUT
+
+      - name: Publish MusicLib.WinApp (self-contained)
+        shell: pwsh
+        run: |
+          dotnet publish src/MusicLib.WinApp/MusicLib.WinApp.csproj `
+            -c Release `
+            -r win-x64 `
+            -p:Platform=x64 `
+            -p:SelfContained=true `
+            -p:WindowsAppSDKSelfContained=true `
+            -o publish/win-x64
+
+      - name: Verify required runtime files
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "publish/win-x64/MusicLib.WinApp.exe")) {
+            throw "Missing MusicLib.WinApp.exe in publish/win-x64"
+          }
+          if (-not (Test-Path "publish/win-x64/libvlc/win-x64")) {
+            throw "Missing libvlc/win-x64 folder in publish/win-x64 (required by App.xaml.cs)"
+          }
+
+      - name: Create portable zip
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $zip = "dist/MusicLib-${{ steps.ver.outputs.version }}-win-x64-portable.zip"
+          Compress-Archive -Path "publish/win-x64/*" -DestinationPath $zip -Force
+
+      - name: Build Windows installer (.exe) with Inno Setup
+        shell: pwsh
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup --no-progress -y
+          }
+          if (-not (Test-Path $iscc)) {
+            $iscc = (Get-Command iscc -ErrorAction Stop).Source
+          }
+          $src = (Resolve-Path "publish/win-x64").Path
+          $out = (Resolve-Path "dist").Path
+          & $iscc "/DMyAppVersion=${{ steps.ver.outputs.version }}" "/DSourceDir=$src" "/O$out" "installer/MusicLib.iss"
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: dist/*
+          if-no-files-found: error
+
+  build-macos-console:
+    name: macOS CLI (${{ matrix.rid }})
+    runs-on: macos-latest
+    strategy:
+      matrix:
+        rid: [osx-arm64, osx-x64]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 9
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Determine version
+        id: ver
+        run: |
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=${{ inputs.version || '0.1.0-dev' }}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish MusicLib.Console (self-contained)
+        run: |
+          dotnet publish src/MusicLib.Console/MusicLib.Console.csproj \
+            -c Release \
+            -r ${{ matrix.rid }} \
+            --self-contained true \
+            -o publish/${{ matrix.rid }}
+
+      - name: Archive macOS CLI
+        run: |
+          mkdir -p dist
+          tar -czf "dist/MusicLib-Console-${{ steps.ver.outputs.version }}-${{ matrix.rid }}.tar.gz" -C publish/${{ matrix.rid }} .
+
+      - name: Upload macOS CLI artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-console-${{ matrix.rid }}
+          path: dist/*
+          if-no-files-found: error
+
+  build-macos-app:
+    name: macOS App (${{ matrix.rid }})
+    runs-on: macos-latest
+    continue-on-error: true
+    strategy:
+      matrix:
+        rid: [osx-arm64, osx-x64]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 9
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Install .NET macOS workload
+        run: dotnet workload install macos
+
+      - name: Determine version
+        id: ver
+        run: |
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=${{ inputs.version || '0.1.0-dev' }}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish MusicLib.MacApp
+        run: |
+          dotnet publish src/MusicLib.MacApp/MusicLib.MacApp.csproj \
+            -c Release \
+            -r ${{ matrix.rid }} \
+            --self-contained true \
+            -o publish/macapp-${{ matrix.rid }}
+
+      - name: Archive macOS .app bundle
+        run: |
+          mkdir -p dist
+          APP_PATH=$(find publish/macapp-${{ matrix.rid }} -maxdepth 2 -name "*.app" | head -n 1)
+          if [ -z "$APP_PATH" ]; then
+            echo "No .app bundle found"
+            exit 1
+          fi
+          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "dist/MusicLib-${{ steps.ver.outputs.version }}-${{ matrix.rid }}.zip"
+
+      - name: Upload macOS App artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-app-${{ matrix.rid }}
+          path: dist/*
+          if-no-files-found: warn
+
+  release:
+    name: Publish GitHub Release
+    needs: [build-windows, build-macos-console, build-macos-app]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release-assets/*
+          generate_release_notes: true

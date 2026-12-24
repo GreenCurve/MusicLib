@@ -1,0 +1,41 @@
+@import "tailwindcss";
+
+:root {
+  --ml-bg: #e3e3e6;
+  --ml-surface: #f8f8fa;
+  --ml-border: rgba(0, 0, 0, 0.1);
+  --ml-text: #1c1c1e;
+  --ml-text-muted: rgba(28, 28, 30, 0.62);
+  --ml-track-hover: #00897b;
+  --ml-track-pressed: #4db6ac;
+  --ml-track-selected: #00796b;
+  --ml-cover-bg: rgba(128, 128, 128, 0.16);
+  --ml-shadow: 0 6px 20px rgba(0, 0, 0, 0.08), 0 1px 3px rgba(0, 0, 0, 0.06);
+  --ml-gear-red: #d13438;
+  --ml-gear-red-hover: #e5484d;
+  --ml-gear-red-active: #b52a2e;
+}
+
+.dark {
+  --ml-bg: #2a2a2d;
+  --ml-surface: #3b3b3f;
+  --ml-border: rgba(255, 255, 255, 0.12);
+  --ml-text: #f3f3f5;
+  --ml-text-muted: rgba(243, 243, 245, 0.65);
+  --ml-track-hover: #80cbc4;
+  --ml-track-pressed: #b2dfdb;
+  --ml-track-selected: #4db6ac;
+  --ml-cover-bg: rgba(128, 128, 128, 0.22);
+  --ml-shadow: 0 8px 24px rgba(0, 0, 0, 0.34), 0 1px 3px rgba(0, 0, 0, 0.25);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background-color: var(--ml-bg);
+  color: var(--ml-text);
+  font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, "SF Pro Text", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
