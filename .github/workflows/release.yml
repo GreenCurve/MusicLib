@@ -207,6 +207,8 @@ jobs:
             -r ${{ matrix.rid }} \
             --self-contained true \
             -p:ValidateXcodeVersion=false \
+            -p:LinkMode=None \
+            -p:Registrar=dynamic \
             -o publish/macapp-${{ matrix.rid }}
 
       - name: Archive macOS .app bundle
