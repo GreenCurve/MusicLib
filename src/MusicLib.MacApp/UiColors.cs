@@ -51,14 +51,13 @@ internal static class UiColors
     private static NSColor Rgba(int r, int g, int b, double a) =>
         NSColor.FromRgba((nfloat)(r / 255.0), (nfloat)(g / 255.0), (nfloat)(b / 255.0), (nfloat)a);
 
-    private static NSColor Adaptive(string _name, NSColor light, NSColor dark)
-    {
-        var appearance = NSApplication.SharedApplication?.EffectiveAppearance;
-        var match = appearance?.FindBestMatch(new[]
+    private static NSColor Adaptive(string name, NSColor light, NSColor dark)
         {
-            NSAppearance.NameAqua,
-            NSAppearance.NameDarkAqua
-        });
-        return match == NSAppearance.NameDarkAqua ? dark : light;
-    }
+            _ = name;
+            var appearance = NSApplication.SharedApplication?.EffectiveAppearance;
+            var aqua = NSAppearance.NameAqua.ToString();
+            var darkAqua = NSAppearance.NameDarkAqua.ToString();
+            var match = appearance?.FindBestMatch(new[] { aqua, darkAqua });
+            return match == darkAqua ? dark : light;
+        }
 }
