@@ -27,4 +27,18 @@
 		<PackageReference Include="LibVLCSharp" Version="3.9.7" />
 		<PackageReference Include="VideoLAN.LibVLC.Windows" Version="3.0.23.1" />
 	</ItemGroup>
+	<!-- dotnet publish for unpackaged WinUI 3 apps can omit compiled .xbf/.pri files,
+	     which causes XamlParseException in MainWindow.InitializeComponent(). -->
+	<Target Name="CopyWinUIResourcesOnPublish" AfterTargets="Publish">
+		<ItemGroup>
+			<_WinUIXbf Include="$(OutDir)**\*.xbf" />
+			<_WinUIPri Include="$(OutDir)*.pri" />
+			<_WinUIIntermediateXbf Include="$(IntermediateOutputPath)*.xbf" />
+			<_WinUIIntermediatePri Include="$(IntermediateOutputPath)*.pri" />
+		</ItemGroup>
+		<Copy SourceFiles="@(_WinUIXbf)" DestinationFolder="$(PublishDir)%(RecursiveDir)" SkipUnchangedFiles="true" />
+		<Copy SourceFiles="@(_WinUIPri)" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" />
+		<Copy SourceFiles="@(_WinUIIntermediateXbf)" DestinationFolder="$(PublishDir)" Condition="!Exists('$(PublishDir)MainWindow.xbf')" SkipUnchangedFiles="true" />
+		<Copy SourceFiles="@(_WinUIIntermediatePri)" DestinationFolder="$(PublishDir)" Condition="!Exists('$(PublishDir)$(AssemblyName).pri') and !Exists('$(PublishDir)resources.pri')" SkipUnchangedFiles="true" />
+	</Target>
 </Project>

@@ -77,7 +77,7 @@ GitHub Actions will build and attach:
 |---|---|---|---|---|
 | `MusicLib.Core` | `net9.0` | Compatible | Compatible | SQLite, TagLibSharp, SHA-256 hashing, scanner, importer, and Syncthing state sync are already cross-platform |
 | `MusicLib.Console` | `net9.0` | Compatible | N/A | Builds for `osx-arm64` and `osx-x64` in `.github/workflows/release.yml` |
-| `MusicLib.MacApp` | `net9.0-macos` | Added (needs Xcode/Mac compile) | No | Native AppKit UI mirroring `WinApp`/`AndroidApp`, `AVPlayer` playback, and `AVAssetImageGenerator` video covers |
+| `MusicLib.MacApp` | `net10.0-macos` | Added (needs Xcode/Mac compile) | No | Native AppKit UI mirroring `WinApp`/`AndroidApp`, `AVPlayer` playback, and `AVAssetImageGenerator` video covers |
 | `MusicLib.WinApp` | `net9.0-windows10.0.19041.0` | No | No | WinUI 3 + `Windows.Media.Editing` + `VideoLAN.LibVLC.Windows` are Windows-only |
 | `MusicLib.AndroidApp` | `net9.0-android35.0` | No | No | Android APIs (`MediaMetadataRetriever`, `ManageExternalStorage`) are Android-only |
 

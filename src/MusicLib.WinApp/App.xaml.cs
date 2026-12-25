@@ -12,11 +12,20 @@ public partial class App : Application
     {
         // An unpackaged WinUI app that fails while loading a page just exits without a message, so
         // anything unhandled is written to %LocalAppData%\MusicLib\crash.log.
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => LogCrash(e.ExceptionObject as Exception);
         UnhandledException += (_, e) => LogCrash(e.Exception);
 
-        InitializeComponent();
-        var nativeDir = System.IO.Path.Combine(AppContext.BaseDirectory, "libvlc", "win-x64");
-        LibVLCSharp.Shared.Core.Initialize(nativeDir);
+        try
+        {
+            InitializeComponent();
+            var nativeDir = System.IO.Path.Combine(AppContext.BaseDirectory, "libvlc", "win-x64");
+            LibVLCSharp.Shared.Core.Initialize(nativeDir);
+        }
+        catch (Exception ex)
+        {
+            LogCrash(ex);
+            throw;
+        }
     }
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)

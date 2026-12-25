@@ -46,26 +46,51 @@ jobs:
             -c Release `
             -r win-x64 `
             -p:Platform=x64 `
+            --self-contained true `
             -p:SelfContained=true `
+            -p:WindowsPackageType=None `
             -p:WindowsAppSDKSelfContained=true `
+            -p:EnableMsixTooling=true `
             -o publish/win-x64
 
       - name: Verify required runtime files
         shell: pwsh
         run: |
-          if (-not (Test-Path "publish/win-x64/MusicLib.WinApp.exe")) {
-            throw "Missing MusicLib.WinApp.exe in publish/win-x64"
+          $required = @(
+            "publish/win-x64/MusicLib.WinApp.exe",
+            "publish/win-x64/libvlc/win-x64",
+            "publish/win-x64/Microsoft.ui.xaml.dll"
+          )
+          foreach ($item in $required) {
+            if (-not (Test-Path $item)) {
+              throw "Missing required publish artifact: $item"
+            }
           }
-          if (-not (Test-Path "publish/win-x64/libvlc/win-x64")) {
-            throw "Missing libvlc/win-x64 folder in publish/win-x64 (required by App.xaml.cs)"
+          $xbfFiles = Get-ChildItem "publish/win-x64" -Filter "*.xbf" -Recurse -ErrorAction SilentlyContinue
+          Write-Host "Found XBF files ($($xbfFiles.Count)): $($xbfFiles.Name -join ', ')"
+          foreach ($xbf in @("App.xbf", "MainWindow.xbf", "LibraryPage.xbf", "PlayerPanel.xbf")) {
+            if (-not ($xbfFiles | Where-Object { $_.Name -eq $xbf })) {
+              throw "Missing compiled XAML file in publish/win-x64: $xbf"
+            }
+          }
+          $priFiles = Get-ChildItem "publish/win-x64" -Filter "*.pri" -ErrorAction SilentlyContinue
+          Write-Host "Found PRI files ($($priFiles.Count)): $($priFiles.Name -join ', ')"
+          if (-not $priFiles) {
+            throw "No .pri resource files found in publish/win-x64 (required for WinUI 3 LoadComponent)."
           }
 
       - name: Create portable zip
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          $zip = "dist/MusicLib-${{ steps.ver.outputs.version }}-win-x64-portable.zip"
-          Compress-Archive -Path "publish/win-x64/*" -DestinationPath $zip -Force
+          $zip = (Join-Path (Resolve-Path "dist").Path "MusicLib-${{ steps.ver.outputs.version }}-win-x64-portable.zip")
+          if (Test-Path $zip) { Remove-Item $zip -Force }
+          Push-Location publish/win-x64
+          try {
+            7z a -tzip $zip * | Out-Host
+          } finally {
+            Pop-Location
+          }
 
       - name: Build Windows installer (.exe) with Inno Setup
         shell: pwsh
@@ -143,10 +168,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup .NET 9
+      - name: Setup .NET 10
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '9.0.x'
+          dotnet-version: '10.0.x'
+
+      - name: Show installed .NET SDKs
+        run: dotnet --list-sdks
 
       - name: Install .NET macOS workload
         run: dotnet workload install macos
