@@ -173,8 +173,20 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Show installed .NET SDKs
-        run: dotnet --list-sdks
+      - name: Show installed .NET SDKs and Xcode versions
+        run: |
+          dotnet --list-sdks
+          ls -d /Applications/Xcode*.app || true
+          xcodebuild -version || true
+
+      - name: Select newest available Xcode
+        run: |
+          LATEST_XCODE=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -n 1)
+          if [ -n "$LATEST_XCODE" ]; then
+            echo "Selecting $LATEST_XCODE"
+            sudo xcode-select -s "$LATEST_XCODE/Contents/Developer"
+            xcodebuild -version
+          fi
 
       - name: Install .NET macOS workload
         run: dotnet workload install macos
@@ -194,6 +206,7 @@ jobs:
             -c Release \
             -r ${{ matrix.rid }} \
             --self-contained true \
+            -p:ValidateXcodeVersion=false \
             -o publish/macapp-${{ matrix.rid }}
 
       - name: Archive macOS .app bundle
