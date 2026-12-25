@@ -109,6 +109,7 @@ internal static class CoverCache
         using var jpeg = bitmapRep.RepresentationUsingTypeProperties(NSBitmapImageFileType.Jpeg, props);
         if (jpeg == null || jpeg.Length == 0) return false;
 
-        return jpeg.Save(destination, false);
+        using var destUrl = NSUrl.FromFilename(destination);
+        return jpeg.Save(destUrl, false);
     }
 }

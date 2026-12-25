@@ -172,37 +172,35 @@ public sealed class MainWindowController : NSWindowController
 
         _timeLabel.TranslatesAutoresizingMaskIntoConstraints = false;
 
-        var namesStack = new NSStackView(new NSView[] { _artistLabel, _titleLabel })
-        {
-            Orientation = NSUserInterfaceLayoutOrientation.Vertical,
-            Alignment = NSLayoutAttribute.Leading,
-            Spacing = 1,
-            TranslatesAutoresizingMaskIntoConstraints = false
-        };
+        var namesStack = MakeStack(
+            NSUserInterfaceLayoutOrientation.Vertical,
+            NSLayoutAttribute.Leading,
+            1,
+            _artistLabel,
+            _titleLabel);
 
-        var topRow = new NSStackView(new NSView[] { namesStack, volumeIcon, _volumeSlider })
-        {
-            Orientation = NSUserInterfaceLayoutOrientation.Horizontal,
-            Alignment = NSLayoutAttribute.CenterY,
-            Spacing = 8,
-            TranslatesAutoresizingMaskIntoConstraints = false
-        };
+        var topRow = MakeStack(
+            NSUserInterfaceLayoutOrientation.Horizontal,
+            NSLayoutAttribute.CenterY,
+            8,
+            namesStack,
+            volumeIcon,
+            _volumeSlider);
 
-        var bottomRow = new NSStackView(new NSView[] { _playPauseButton, _seekSlider, _timeLabel })
-        {
-            Orientation = NSUserInterfaceLayoutOrientation.Horizontal,
-            Alignment = NSLayoutAttribute.CenterY,
-            Spacing = 10,
-            TranslatesAutoresizingMaskIntoConstraints = false
-        };
+        var bottomRow = MakeStack(
+            NSUserInterfaceLayoutOrientation.Horizontal,
+            NSLayoutAttribute.CenterY,
+            10,
+            _playPauseButton,
+            _seekSlider,
+            _timeLabel);
 
-        var rightStack = new NSStackView(new NSView[] { topRow, bottomRow })
-        {
-            Orientation = NSUserInterfaceLayoutOrientation.Vertical,
-            Alignment = NSLayoutAttribute.Leading,
-            Spacing = 10,
-            TranslatesAutoresizingMaskIntoConstraints = false
-        };
+        var rightStack = MakeStack(
+            NSUserInterfaceLayoutOrientation.Vertical,
+            NSLayoutAttribute.Leading,
+            10,
+            topRow,
+            bottomRow);
 
         _playerCard.AddSubview(coverContainer);
         _playerCard.AddSubview(rightStack);
@@ -224,21 +222,23 @@ public sealed class MainWindowController : NSWindowController
         _scanButton.Title = "Scan";
         _scanButton.BezelStyle = NSBezelStyle.Rounded;
 
-        var buttonsRow = new NSStackView(new NSView[] { _importButton, _scanButton, _deviceLabel })
-        {
-            Orientation = NSUserInterfaceLayoutOrientation.Horizontal,
-            Alignment = NSLayoutAttribute.CenterY,
-            Spacing = 10,
-            TranslatesAutoresizingMaskIntoConstraints = false
-        };
+        var buttonsRow = MakeStack(
+            NSUserInterfaceLayoutOrientation.Horizontal,
+            NSLayoutAttribute.CenterY,
+            10,
+            _importButton,
+            _scanButton,
+            _deviceLabel);
 
-        var settingsStack = new NSStackView(new NSView[] { settingsTitle, pathLabel, _pathBox, buttonsRow, _statusLabel })
-        {
-            Orientation = NSUserInterfaceLayoutOrientation.Vertical,
-            Alignment = NSLayoutAttribute.Leading,
-            Spacing = 10,
-            TranslatesAutoresizingMaskIntoConstraints = false
-        };
+        var settingsStack = MakeStack(
+            NSUserInterfaceLayoutOrientation.Vertical,
+            NSLayoutAttribute.Leading,
+            10,
+            settingsTitle,
+            pathLabel,
+            _pathBox,
+            buttonsRow,
+            _statusLabel);
         _settingsPanel.AddSubview(settingsStack);
         _rootView.AddSubview(_settingsPanel);
 
@@ -248,7 +248,7 @@ public sealed class MainWindowController : NSWindowController
         _gearButton.WantsLayer = true;
         _gearButton.Layer!.CornerRadius = 10;
         _gearButton.Layer.BorderWidth = 1;
-        _gearButton.Font = NSFont.SystemFontOfSize(18);
+        _gearButton.Font = NSFont.SystemFontOfSize(18) ?? _gearButton.Font;
         _gearButton.TranslatesAutoresizingMaskIntoConstraints = false;
         ApplyGearStyle(open: false);
         _rootView.AddSubview(_gearButton);
@@ -613,10 +613,24 @@ public sealed class MainWindowController : NSWindowController
             Bezeled = false,
             DrawsBackground = false,
             Selectable = false,
-            Font = NSFont.SystemFontOfSize((nfloat)size),
+            Font = NSFont.SystemFontOfSize((nfloat)size)!,
             TextColor = color,
             TranslatesAutoresizingMaskIntoConstraints = false
         };
+
+    private static NSStackView MakeStack(
+        NSUserInterfaceLayoutOrientation orientation,
+        NSLayoutAttribute alignment,
+        double spacing,
+        params NSView[] views)
+    {
+        var stack = NSStackView.FromViews(views);
+        stack.Orientation = orientation;
+        stack.Alignment = alignment;
+        stack.Spacing = (nfloat)spacing;
+        stack.TranslatesAutoresizingMaskIntoConstraints = false;
+        return stack;
+    }
 
     private sealed class TrackTableDataSource(Func<List<TrackRow>> getRows) : NSTableViewDataSource
     {
@@ -673,13 +687,12 @@ public sealed class MainWindowController : NSWindowController
             _title.LineBreakMode = NSLineBreakMode.TruncatingTail;
             _artist.LineBreakMode = NSLineBreakMode.TruncatingTail;
 
-            var textStack = new NSStackView(new NSView[] { _title, _artist })
-            {
-                Orientation = NSUserInterfaceLayoutOrientation.Vertical,
-                Alignment = NSLayoutAttribute.Leading,
-                Spacing = 1,
-                TranslatesAutoresizingMaskIntoConstraints = false
-            };
+            var textStack = MakeStack(
+                NSUserInterfaceLayoutOrientation.Vertical,
+                NSLayoutAttribute.Leading,
+                1,
+                _title,
+                _artist);
 
             AddSubview(box);
             AddSubview(textStack);
